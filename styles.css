@@ -241,3 +241,9 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .sales-tbl td.val{color:var(--fg);font-size:1.05em}
 .sales-tbl tr.grp th.n{text-align:end;font-variant-numeric:tabular-nums}
 @media (max-width:760px){.sales-tbl th,.sales-tbl td{padding:8px 7px}.sales-tbl input.qty{width:76px}.sales-tbl td:first-child{min-width:110px}.pos-in{font-size:20px}}
+.purch-tbl input.price{width:110px;font-weight:700}
+.purch-tbl td.val{font-size:1.05em}
+.purch-tbl tr.grp th.n{text-align:end}
+.save-bar{position:sticky;bottom:0;z-index:4;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);border:2px solid var(--accent);border-radius:14px;padding:10px 14px;margin-top:12px;box-shadow:0 -6px 20px rgba(29,23,20,.10)}
+.save-bar .btn{min-width:220px}
+@media (max-width:760px){.purch-tbl th,.purch-tbl td{padding:8px 6px}.purch-tbl input.qty{width:72px;font-size:17px}.purch-tbl input.price{width:80px}.save-bar{bottom:calc(74px + env(safe-area-inset-bottom,0px));padding:8px 10px}.save-bar .sub{display:none}.save-bar .btn{flex:1;min-width:0}.ps-bar input{max-width:none!important;flex:1 1 140px}}
