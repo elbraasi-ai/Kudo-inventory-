@@ -263,3 +263,6 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .dec-tbl td.num{font-weight:700;font-size:18px}
 input.bad-in{border-color:var(--bad)!important;background:#fdecea}
 @media (max-width:760px){.seg{display:flex}.seg button{flex:1;padding:10px 8px;font-size:15px}}
+/* price carried from the last purchase: shown, can be typed over */
+input.price.carried{color:#6b5d52;background:#f6f1e8;border-style:dashed}
+.purch-tbl .lp{font-size:12px;margin-top:2px;white-space:nowrap}
