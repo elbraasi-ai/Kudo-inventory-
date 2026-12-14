@@ -276,8 +276,3 @@ select.cls-sel{min-height:38px;padding:4px 8px;font-size:15px;min-width:110px}
 select.cls-sel.unset{border-color:var(--warn);background:#fff6e0;color:#8a5a00}
 @media (max-width:900px){.grid-2c{grid-template-columns:1fr}}
 @media (max-width:760px){.seg{flex-wrap:wrap}.seg button{flex:1 1 45%}.seg button+button{border-inline-start:0}}
-/* floating decimal-point key for phones whose numeric keypad has no "." */
-#dotKey{position:absolute;z-index:60;display:none;width:64px;height:50px;border-radius:12px;border:2px solid #b8860b;background:var(--mus);color:var(--fg);box-shadow:0 4px 14px rgba(0,0,0,.25);flex-direction:column;align-items:center;justify-content:center;line-height:1;padding:0;font-family:var(--f-body);touch-action:manipulation;-webkit-user-select:none;user-select:none}
-#dotKey.on{display:flex}
-#dotKey b{font-size:44px;line-height:22px;margin-top:-14px;font-family:Arial,sans-serif}
-#dotKey span{font-size:12px;font-weight:700}
