@@ -266,3 +266,13 @@ input.bad-in{border-color:var(--bad)!important;background:#fdecea}
 /* price carried from the last purchase: shown, can be typed over */
 input.price.carried{color:#6b5d52;background:#f6f1e8;border-style:dashed}
 .purch-tbl .lp{font-size:12px;margin-top:2px;white-space:nowrap}
+/* sales by classification */
+.grid-2c{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid-2c>.card{margin-bottom:16px}
+.hbar{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.hbar span{display:block;height:100%;border-radius:7px}
+.unc-row td{color:var(--muted)}
+select.cls-sel{min-height:38px;padding:4px 8px;font-size:15px;min-width:110px}
+select.cls-sel.unset{border-color:var(--warn);background:#fff6e0;color:#8a5a00}
+@media (max-width:900px){.grid-2c{grid-template-columns:1fr}}
+@media (max-width:760px){.seg{flex-wrap:wrap}.seg button{flex:1 1 45%}.seg button+button{border-inline-start:0}}
