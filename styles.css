@@ -247,3 +247,19 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .save-bar{position:sticky;bottom:0;z-index:4;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);border:2px solid var(--accent);border-radius:14px;padding:10px 14px;margin-top:12px;box-shadow:0 -6px 20px rgba(29,23,20,.10)}
 .save-bar .btn{min-width:220px}
 @media (max-width:760px){.purch-tbl th,.purch-tbl td{padding:8px 6px}.purch-tbl input.qty{width:72px;font-size:17px}.purch-tbl input.price{width:80px}.save-bar{bottom:calc(74px + env(safe-area-inset-bottom,0px));padding:8px 10px}.save-bar .sub{display:none}.save-bar .btn{flex:1;min-width:0}.ps-bar input{max-width:none!important;flex:1 1 140px}}
+
+/* segmented tabs (reports) */
+.seg{display:inline-flex;border:2px solid var(--line-strong);border-radius:12px;overflow:hidden;background:var(--surface);max-width:100%}
+.seg button{font:700 17px var(--f-body);border:0;background:transparent;color:var(--fg);padding:10px 18px;min-height:46px;cursor:pointer}
+.seg button+button{border-inline-start:2px solid var(--line-strong)}
+.seg button.on{background:var(--accent);color:var(--accent-fg)}
+/* price analysis */
+.price-tbl tr.sel td{background:#fdf1d6}
+.price-tbl td,.price-tbl th{white-space:nowrap}
+#price-detail h3 .btn{margin-inline-start:auto}
+/* decimal help + invalid input */
+.dec-help summary{cursor:pointer;font-size:17px}
+.dec-tbl{max-width:420px}
+.dec-tbl td.num{font-weight:700;font-size:18px}
+input.bad-in{border-color:var(--bad)!important;background:#fdecea}
+@media (max-width:760px){.seg{display:flex}.seg button{flex:1;padding:10px 8px;font-size:15px}}
