@@ -279,3 +279,6 @@ select.cls-sel.unset{border-color:var(--warn);background:#fff6e0;color:#8a5a00}
 /* "new version available" bar */
 #updBar{position:fixed;inset-inline:12px;top:12px;z-index:90;display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--fg);color:#fff;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-weight:700}
 #updBar button{font:700 16px var(--f-body);background:var(--mus);color:var(--fg);border:0;border-radius:10px;padding:8px 14px;min-height:42px;cursor:pointer}
+/* «اليوم»: branches one under the other; each card spreads its figures in columns on wide screens */
+.bcards.stack{grid-template-columns:1fr}
+@media (min-width:761px){.bcards.stack .bcard{display:grid;grid-template-columns:repeat(3,1fr);column-gap:28px;row-gap:8px}.bcards.stack .bcard .t,.bcards.stack .bcard .toolbar{grid-column:1/-1}}
