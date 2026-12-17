@@ -285,3 +285,5 @@ select.cls-sel.unset{border-color:var(--warn);background:#fff6e0;color:#8a5a00}
 /* search boxes: always right-to-left, even when the text starts with a digit or a Latin letter */
 input[type=search],#search-sales,#ps-search,#staff-search,#sf-find,#search-count,#pr-search,#search-master{direction:rtl!important;unicode-bidi:normal!important;text-align:right!important}
 .wgrand{margin:14px 16px;padding:10px 14px;border:2px solid var(--bad);border-radius:10px;font-weight:800;font-size:18px;color:var(--bad)}.wtbl tr.sum td{background:var(--mus-soft);font-weight:800}
+
+.numin{font-variant-numeric:tabular-nums}
