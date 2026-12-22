@@ -34,3 +34,4 @@ form.stack,.stack{display:flex;flex-direction:column;gap:14px}
 .big{width:100%;min-height:56px;font-size:20px}
 .hp{position:absolute;left:-9999px;height:0;overflow:hidden}
 a.btn{text-decoration:none}
+.ctx select[data-f="w"]{min-width:min(290px,72vw)}
