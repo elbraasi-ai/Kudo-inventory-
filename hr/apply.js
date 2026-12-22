@@ -36,7 +36,7 @@ function form() {
     <label class="f">الاسم الثلاثي كما في الوثيقة الرسمية<input id="name" type="text" autocomplete="name" maxlength="80" value="${esc(d.name)}" ${me?.employed ? "disabled" : ""}></label>
     ${me ? `<div class="sub">رقم الهاتف المسجل ينتهي بـ <b class="num">${esc(me.phone_end)}</b></div>` : `<div class="f"><label class="f" for="phone">رقم الهاتف (واتساب إن وجد)، أي دولة</label>${phoneInput("phone")}<div class="sub">لكل شخص ملف واحد برقم واحد.</div></div>`}
     <label class="f">الوظيفة التي تريدها<select id="title" ${me?.employed ? "disabled" : ""}><option value="">— اختر —</option>${F.titles.map(t => `<option value="${t.id}" ${t.id === +d.title_id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
-    ${F.fields.length ? `<h2 class="sec">عرّفنا بنفسك أكثر<small>الملفات المكتملة تظهر أولاً عند مدير التوظيف.</small></h2><div class="grid2">${F.fields.map(f => `<label class="f">${esc(f.label)}${f.required ? " *" : ""}${fieldInput(f, ex[f.key])}</label>`).join("")}</div>` : ""}
+    ${F.fields.length ? `<h2 class="sec">عرّفنا بنفسك أكثر<small>الملفات المكتملة تظهر أولاً عند مدير التوظيف.</small></h2><div class="grid2">${F.fields.map(f => `<label class="f">${esc(f.key === "birth" ? "سنة الميلاد" : f.label)}${f.required ? " *" : ""}${fieldInput({ ...f, yearOnly: true }, ex[f.key])}</label>`).join("")}</div>` : ""}
     <h2 class="sec">السيرة الذاتية (اختياري)<small>ملف PDF أو Word، أو صورة واضحة للورقة. الحد 5 ميغا.</small></h2>
     ${me?.cv_name ? `<div class="sub">الملف الحالي: ${esc(me.cv_name)}</div>` : ""}<input id="cv" type="file" aria-label="السيرة الذاتية" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp">
     <div class="hp" aria-hidden="true"><input id="website" tabindex="-1" autocomplete="off"></div>
@@ -61,8 +61,7 @@ async function send(v) {
   if (!/^\S{2,}.* \S{2,}$/.test(v.name.trim())) return err("اكتب الاسم الثلاثي");
   if (!me && !phone) return err("رقم الهاتف غير صحيح، تأكد من الدولة والرقم");
   if (!v.title_id) return err("اختر الوظيفة");
-  const bd = $(".bd:invalid"); if (bd) return err(bd.validationMessage);
-  const miss = F.fields.find(f => f.required && !v.extra[f.key]); if (miss) return err("أكمل حقل: " + miss.label);
+  const miss = F.fields.find(f => f.required && !v.extra[f.key]); if (miss) return err("أكمل حقل: " + (miss.key === "birth" ? "سنة الميلاد" : miss.label));
   const type = cv && CV_TYPES[cv.name.split(".").pop().toLowerCase()];
   if (cv && !type) return err("نوع ملف السيرة الذاتية غير مدعوم"); if (cv && cv.size > MAX_CV) return err("حجم الملف أكبر من 5 ميغا");
   if (!$("#consent").checked) return err("ضع علامة على الإقرار بصحة البيانات");

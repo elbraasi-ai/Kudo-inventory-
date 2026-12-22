@@ -36,24 +36,26 @@ const showPhone = p => `<span class="num" dir="ltr">+${esc(p)}</span>`;
 const waLink = (phone, text) => `https://wa.me/${phone || ""}?text=${encodeURIComponent(text)}`;
 function fieldInput(f, v, cls = "xf") {
   const a = `class="${cls}" data-key="${esc(f.key)}" ${f.required ? "required" : ""}`;
-  if (f.key === "birth") return birthInput(v, cls);
+  if (f.key === "birth") return birthInput(v, cls, f.yearOnly);
   if (f.type === "select") return `<select ${a}><option value="">—</option>${[...new Set([...f.options, ...(v && !f.options.includes(v) ? [v] : [])])].map(o => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
   return `<input ${a} type="${f.type === "date" ? "date" : "text"}" ${f.type === "number" ? 'inputmode="decimal"' : ""} maxlength="500" value="${esc(v)}">`;
 }
-// تاريخ الميلاد: يوم وشهر وسنة من قوائم، أسهل من التقويم في الهاتف
+// الميلاد: السنة فقط في نموذج الباحثين، ومعها يوم وشهر اختياريان في بطاقة الموظف. يُحفظ «1998» أو «1998-02-05»
 const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-function birthInput(v, cls) {
-  const [y, m, d] = /^\d{4}-\d\d-\d\d$/.test(v || "") ? v.split("-").map(Number) : [], top = new Date().getFullYear() - 15, Y = Array.from({ length: 65 }, (_, i) => top - i);
+function birthInput(v, cls, yearOnly) {
+  const [y, m, d] = /^\d{4}(-\d\d-\d\d)?$/.test(v || "") ? v.split("-").map(Number) : [], top = new Date().getFullYear() - 15, Y = Array.from({ length: 65 }, (_, i) => top - i);
   if (y && !Y.includes(y)) Y.unshift(y);
+  // إن كان عند HR تاريخ كامل لنفس السنة فلا يضيع عند تعديل الباحث لملفه
+  if (yearOnly) return `<select class="${cls}" data-key="birth"><option value="">— اختر السنة —</option>${Y.map(n => `<option value="${n === y ? esc(v) : n}" ${n === y ? "selected" : ""}>${n}</option>`).join("")}</select>`;
   const sel = (k, t, L, cur) => `<select class="bd" data-b="${k}" aria-label="${t} الميلاد"><option value="">${t}</option>${L.map(([n, x]) => `<option value="${n}" ${n === cur ? "selected" : ""}>${x}</option>`).join("")}</select>`;
   return `<span class="bdate"><input type="hidden" class="${cls}" data-key="birth" value="${y ? esc(v) : ""}">${sel("d", "يوم", Array.from({ length: 31 }, (_, i) => [i + 1, i + 1]), d)}${sel("m", "شهر", MONTHS.map((x, i) => [i + 1, `${i + 1} ${x}`]), m)}${sel("y", "سنة", Y.map(n => [n, n]), y)}</span>`;
 }
 document.addEventListener("change", e => {
   if (!e.target.matches?.(".bd")) return;
   const box = e.target.closest(".bdate"), g = k => box.querySelector(`[data-b=${k}]`), pad = n => String(n).padStart(2, "0"), d = +g("d").value, m = +g("m").value, y = +g("y").value;
-  const all = d && m && y, bad = m && d > new Date(y || 2000, m, 0).getDate();
-  box.querySelector("input").value = all && !bad ? `${y}-${pad(m)}-${pad(d)}` : "";
-  g("d").setCustomValidity(bad ? "هذا اليوم غير موجود في الشهر المختار" : (d || m || y) && !all ? "أكمل تاريخ الميلاد: اليوم والشهر والسنة" : "");
+  const all = d && m && y, only = y && !d && !m, bad = m && d > new Date(y || 2000, m, 0).getDate();
+  box.querySelector("input").value = only ? String(y) : all && !bad ? `${y}-${pad(m)}-${pad(d)}` : "";
+  g("d").setCustomValidity(bad ? "هذا اليوم غير موجود في الشهر المختار" : (d || m) && !all ? "أكمل اليوم والشهر والسنة، أو اختر السنة فقط" : "");
 }, true);
 const readFields = (root, cls = "xf") => Object.fromEntries($$("." + cls, root).map(i => [i.dataset.key, i.value.trim()]));
 function toast(t) { const r = $("#toastRoot"); r.innerHTML = `<div class="toast" role="status">${esc(t)}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => r.innerHTML = "", 3500); }
