@@ -5,7 +5,7 @@ form.stack,.stack{display:flex;flex-direction:column;gap:14px}
 .att{width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:500 17px var(--f-body);text-align:start;padding:12px 16px;display:flex;justify-content:space-between;gap:10px;align-items:center;cursor:pointer}
 .att:last-child{border-bottom:0}.att:hover:not(:disabled){background:var(--mus-soft)}.att:disabled{cursor:default}
 .att .sub{display:block}.att .sub .num{display:inline}.tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.stp{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.stp.two{grid-template-columns:1fr 1fr}
+.stp{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.stp.five{grid-template-columns:repeat(5,1fr);margin-top:6px}.stp.two{grid-template-columns:1fr 1fr}
 .stp input{position:absolute;opacity:0;width:1px;min-height:0;height:1px}.stp span{display:grid;place-items:center;text-align:center;min-height:52px;border:2px solid var(--line-strong);border-radius:12px;font-weight:700;font-size:16px;padding:4px;line-height:1.35;cursor:pointer}
 .stp label{position:relative}.stp :checked+span{background:var(--accent);border-color:var(--accent);color:#fff}.stp :focus-visible+span{outline:3px solid var(--mus);outline-offset:2px}
 .doc{display:grid;grid-template-columns:minmax(0,1fr) 160px 66px 84px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}.doc>span{font-weight:700}.doc .sub{display:block}
