@@ -22,7 +22,8 @@ const applyUrl = (ref, tok) => new URL("apply.html", location.href.split(/[?#]/)
 function login() {
   B = null; document.body.classList.remove("authed"); $("#tabs").innerHTML = $("#mnav").innerHTML = $("#who").innerHTML = $("#panelRoot").innerHTML = "";
   $("#main").innerHTML = `<form class="login stack" id="lg"><h2>تسجيل الدخول</h2><label class="f">رقم الهاتف<input id="lp" type="tel" dir="ltr" autocomplete="username" placeholder="0912345678" required></label>
-    <label class="f">كلمة المرور<input id="lw" type="password" dir="ltr" autocomplete="current-password" required></label><div class="err" id="le" role="alert"></div><button class="btn primary">دخول</button></form>`;
+    <label class="f">كلمة المرور<input id="lw" type="password" dir="ltr" autocomplete="current-password" required></label><div class="err" id="le" role="alert"></div><button class="btn primary">دخول</button><button type="button" class="link" id="first">إعداد المنظومة لأول مرة</button></form>`;
+  $("#first").onclick = () => panel("إنشاء حساب المدير الأول", `<label class="f">رمز الإعداد<input id="sk" type="text" dir="ltr" autocomplete="off" required></label><label class="f">الاسم<input id="mn" type="text" required></label><label class="f">رقم الهاتف الليبي<input id="mp" type="tel" dir="ltr" placeholder="0912345678" required></label><label class="f">كلمة المرور (8 أحرف على الأقل)<input id="mw" type="password" dir="ltr" minlength="8" autocomplete="new-password" required></label>`, "إنشاء", async () => { await members({ action: "bootstrap", code: val("sk"), full_name: val("mn"), phone: val("mp"), password: $("#mw").value }); return "أُنشئ الحساب، سجّل الدخول"; });
   $("#lg").onsubmit = async e => {
     e.preventDefault(); const p = latin($("#lp").value).replace(/\D/g, "").replace(/^(00)?218/, "").replace(/^0+/, "");
     if (!/^9\d{8}$/.test(p)) return $("#le").textContent = "اكتب رقم هاتف ليبي صحيح، مثل 0912345678";
@@ -46,6 +47,7 @@ function go(v) {
   $("#main").innerHTML = empty("جارٍ التحميل…"); render(); scrollTo(0, 0);
 }
 async function render() {
+  if (!B) return;
   const n = ++seq, v = view;
   try { const h = await V[v](); if (n === seq) $("#main").innerHTML = h; } catch (e) { if (n === seq) $("#main").innerHTML = empty("تعذّر التحميل", `<p>${esc(e.message)}</p><button class="btn" data-a="refresh">إعادة المحاولة</button>`); }
   if (n === seq) V2[v]?.();
@@ -131,7 +133,8 @@ const V = {
       + table("حقول بطاقة الموظف ونموذج الباحثين", "field", ["الحقل", "بطاقة الموظف", "نموذج الباحثين"], B.fields.map(f => `<tr><td>${esc(f.label)}${off(f)}</td><td>${f.on_card ? "نعم" : "—"}</td><td>${f.on_form ? (f.required ? "إجباري" : "نعم") : "—"}</td>${ed("field", f.id)}</tr>`).join(""))
       + table("الوظائف", "title", ["الوظيفة"], B.titles.map(t => `<tr><td>${esc(t.name)}${off(t)}</td>${ed("title", t.id)}</tr>`).join(""))
       + `<div class="card"><h3>عام</h3><form class="pad stack" id="gen"><div class="f"><label class="f" for="wa">واتساب HR لتأكيد أرقام الباحثين</label>${phoneInput("wa", s.whatsapp)}<div class="sub">بدون هذا الرقم لا تظهر خطوة تأكيد الهاتف.</div></div><label class="f">كم يوم للخلف يستطيع مدير الفرع تعديل الحضور والخصم<input id="ed" type="number" min="0" max="31" value="${s.edit_days}"></label><label class="f">جملة الترحيب في صفحة التوظيف (اختياري)<textarea id="intro" maxlength="400" rows="2">${esc(s.intro)}</textarea></label><div class="err" id="ge"></div><button class="btn primary">حفظ</button></form></div>`
-      + (B.members ? `<div class="card"><h3>حسابات مدير HR<button class="btn small primary" data-a="mem">إضافة</button></h3><div class="pad sub">حسابات مدراء الفروع والمحاسبين تُنشأ من منظومة الجرد وتعمل هنا مباشرة.</div>${B.members.map(m => `<div class="alert-row"><b>${esc(m.full_name)}</b><span class="num">0${esc(m.phone)}</span>${m.active ? chip("نشط", "good") : chip("موقوف")}<button class="btn small" data-a="memPass" data-id="${m.user_id}">كلمة مرور جديدة</button><button class="btn small" data-a="memTog" data-id="${m.user_id}">${m.active ? "إيقاف" : "تفعيل"}</button></div>`).join("")}</div>` : "");
+      + table("الفروع", "branch", ["الفرع"], B.all_branches.map(b => `<tr><td>${esc(b.name)}${off(b)}</td>${ed("branch", b.id)}</tr>`).join(""))
+      + (B.members ? `<div class="card"><h3>الحسابات<button class="btn small primary" data-a="mem">إضافة</button></h3>${B.members.map(m => `<div class="alert-row"><b>${esc(m.full_name)}</b><span class="num">0${esc(m.phone)}</span><span>${ROLE[m.role]}${m.branch_id ? " · " + esc(B.all_branches.find(b => b.id === m.branch_id)?.name) : ""}</span>${m.active ? chip("نشط", "good") : chip("موقوف")}<button class="btn small" data-a="mem" data-id="${m.user_id}">تعديل</button><button class="btn small" data-a="memPass" data-id="${m.user_id}">كلمة مرور جديدة</button><button class="btn small" data-a="memTog" data-id="${m.user_id}">${m.active ? "إيقاف" : "تفعيل"}</button></div>`).join("")}</div>` : "");
   }
 };
 const V2 = {
@@ -187,11 +190,11 @@ async function personPanel(id) {
   });
 }
 function cfgPanel(k, id) {
-  const x = { rule: B.rules, field: B.fields, title: B.titles }[k].find(r => r.id === +id) || { active: true, on_card: true, on_form: false, type: "text", kind: "amount", options: [] }, chk = (i, t, c) => `<label class="chk"><input type="checkbox" id="${i}" ${c ? "checked" : ""}> ${t}</label>`;
-  const body = k === "title" ? "" : k === "rule" ? `<div class="grid2"><label class="f">طريقة الحساب<select id="ck">${opts([["amount", "مبلغ ثابت (د.ل)"], ["days", "من أجر اليوم (0.5 = نصف يوم)"]], x.kind)}</select></label><label class="f">القيمة<input id="cv" type="text" inputmode="decimal" dir="ltr" value="${esc(x.value || "")}" required></label></div>`
+  const x = { rule: B.rules, field: B.fields, title: B.titles, branch: B.all_branches }[k].find(r => String(r.id) === id) || { active: true, on_card: true, on_form: false, type: "text", kind: "amount", options: [] }, chk = (i, t, c) => `<label class="chk"><input type="checkbox" id="${i}" ${c ? "checked" : ""}> ${t}</label>`;
+  const body = ["title", "branch"].includes(k) ? "" : k === "rule" ? `<div class="grid2"><label class="f">طريقة الحساب<select id="ck">${opts([["amount", "مبلغ ثابت (د.ل)"], ["days", "من أجر اليوم (0.5 = نصف يوم)"]], x.kind)}</select></label><label class="f">القيمة<input id="cv" type="text" inputmode="decimal" dir="ltr" value="${esc(x.value || "")}" required></label></div>`
     : `<label class="f">النوع<select id="ck">${opts([["text", "نص"], ["number", "رقم"], ["date", "تاريخ"], ["select", "قائمة خيارات"]], x.type)}</select></label><label class="f">الخيارات (كل خيار في سطر، للقائمة فقط)<textarea id="co" rows="4">${esc(x.options.join("\n"))}</textarea></label>${chk("c1", "يظهر في بطاقة الموظف", x.on_card)}${chk("c2", "يظهر في نموذج الباحثين عن عمل", x.on_form)}${chk("c3", "إجباري في نموذج الباحثين", x.required)}`;
   panel(id ? "تعديل" : "إضافة", `<label class="f">الاسم<input id="cn" type="text" maxlength="80" value="${esc(x.name || x.label)}" required></label>${body}${id ? chk("ca", "مفعّل", x.active || (k === "rule" && !x.value)) : ""}`, "حفظ", async () => {
-    const r = { id: id ? +id : null, active: id ? $("#ca").checked : true };
+    const r = { ...(k === "branch" ? { branch_id: id || null } : { id: id ? +id : null }), active: id ? $("#ca").checked : true };
     if (k === "field") Object.assign(r, { label: val("cn"), type: val("ck"), options: val("co").split("\n").map(s => s.trim()).filter(Boolean), on_card: $("#c1").checked, on_form: $("#c2").checked, required: $("#c3").checked }); else r.name = val("cn");
     if (k === "rule") { r.kind = val("ck"); r.value = Number(val("cv")); need(r.value > 0, "اكتب قيمة الخصم"); }
     await api("hr_config", { what: k, r }); B = await api("hr_boot");
@@ -244,7 +247,14 @@ const A = {
   closeM: async b => { if (!sure(b)) return; await api("hr_close_month", { b: S.b, m: S.ym }); toast("اعتُمدت المرتبات"); render(); }, openM: async b => { if (!sure(b)) return; await api("hr_reopen_month", { b: S.b, m: S.ym }); render(); },
   // الإعدادات
   cfg: b => cfgPanel(b.dataset.k, b.dataset.id),
-  mem: () => panel("حساب مدير HR", `<label class="f">الاسم<input id="mn" type="text" required></label><label class="f">رقم الهاتف الليبي<input id="mp" type="tel" dir="ltr" placeholder="0912345678" required></label><label class="f">كلمة المرور (8 أحرف على الأقل)<input id="mw" type="text" dir="ltr" minlength="8" required></label>`, "إنشاء", () => members({ action: "create", full_name: val("mn"), phone: val("mp"), password: $("#mw").value })),
+  mem: b => {
+    const m = B.members.find(x => x.user_id === b.dataset.id);
+    panel(m ? "تعديل الحساب" : "حساب جديد", `<label class="f">الاسم<input id="mn" type="text" value="${esc(m?.full_name)}" required></label>${m ? "" : `<label class="f">رقم الهاتف الليبي<input id="mp" type="tel" dir="ltr" placeholder="0912345678" required></label><label class="f">كلمة المرور (8 أحرف على الأقل)<input id="mw" type="text" dir="ltr" minlength="8" required></label>`}
+      <label class="f">الدور<select id="mr">${opts(Object.entries(ROLE), m?.role || "manager")}</select></label><label class="f">الفرع (لمدير الفرع ومحاسب الفرع فقط)<select id="mb">${branchOpts(m?.branch_id, "— اختر —")}</select></label>`, "حفظ", () => {
+      const br = ["manager", "accountant"].includes(val("mr")); need(!br || val("mb"), "حدد الفرع");
+      return members({ action: m ? "update" : "create", user_id: m?.user_id, full_name: val("mn"), role: val("mr"), branch_id: br ? val("mb") : null, ...(m ? {} : { phone: val("mp"), password: $("#mw").value }) }).then(() => { });
+    });
+  },
   memPass: b => panel("كلمة مرور جديدة", `<label class="f">كلمة المرور<input id="mw" type="text" dir="ltr" minlength="8" required></label>`, "حفظ", () => members({ action: "set_password", user_id: b.dataset.id, password: $("#mw").value })),
   memTog: async b => { if (!sure(b)) return; await members({ action: "toggle", user_id: b.dataset.id }); render(); }
 };

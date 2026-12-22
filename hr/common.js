@@ -7,6 +7,7 @@ document.addEventListener("input", e => {
   const t = e.target;
   if (t.matches("input[type=text],input[type=tel],input[type=search],input:not([type]),textarea") && /[٠-٩۰-۹]/.test(t.value)) { const p = t.selectionStart; t.value = latin(t.value); t.setSelectionRange(p, p); }
 }, true);
+if (!HR_CONFIG.url) { $("#main").innerHTML = '<div class="empty"><strong>لم تُربط قاعدة البيانات بعد</strong></div>'; throw new Error("HR_CONFIG"); }
 const sb = window.supabase.createClient(HR_CONFIG.url, HR_CONFIG.key);
 async function api(fn, args) {
   const { data, error } = await sb.rpc(fn, args);
