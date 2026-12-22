@@ -1,2 +1,2 @@
-// قاعدة بيانات HR المستقلة: يُكتب هنا رابط المشروع ومفتاحه العام (publishable) بعد إنشائه
-window.HR_CONFIG = { url: "", key: "" };
+// قاعدة بيانات HR المستقلة (المفتاح عام بطبيعته؛ الحماية في صلاحيات قاعدة البيانات)
+window.HR_CONFIG = { url: "https://msibrexqrvzcyhfqanhy.supabase.co", key: "sb_publishable_8IfMbRM-m-RV3wfx_AQ54w_UhRa9Gt_" };
