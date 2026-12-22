@@ -71,5 +71,5 @@ input::-webkit-date-and-time-value{text-align:start;margin:0}
 .pay tr td.net{order:1;grid-column:1/-1;display:flex!important;justify-content:space-between;align-items:center;background:var(--good-soft)!important;border-radius:10px;padding:6px 12px!important;font-size:20px}.pay td.net::before{font-size:16px!important;font-weight:700!important;color:var(--fg)!important}.pay td.m{order:2}
 .pay tfoot tr{border:2px solid var(--fg)}
 .panel-body{padding:16px 14px}.panel-body>.toolbar .btn,.fold-b>.toolbar .btn{flex:1 1 45%}
-.kv div{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.kv div>span:first-child{flex:none}
+.kv div{display:flex;gap:5px;align-items:baseline}.kv div>span:first-child{flex:none;margin-inline-end:auto}
 }
