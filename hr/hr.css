@@ -1,6 +1,7 @@
 .phone{display:grid;grid-template-columns:minmax(120px,42%) 1fr;gap:8px}
 .phone select{font-size:16px;padding:8px 6px}
 .phone input{text-align:left}
+.bdate{display:grid;grid-template-columns:3fr 5fr 4fr;gap:8px}.bdate select{padding-inline:8px}
 form.stack,.stack{display:flex;flex-direction:column;gap:14px}
 .att{width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:500 17px var(--f-body);text-align:start;padding:12px 16px;display:flex;justify-content:space-between;gap:10px;align-items:center;cursor:pointer}
 .att:last-child{border-bottom:0}.att:hover:not(:disabled){background:var(--mus-soft)}.att:disabled{cursor:default}

@@ -61,6 +61,7 @@ async function send(v) {
   if (!/^\S{2,}.* \S{2,}$/.test(v.name.trim())) return err("اكتب الاسم الثلاثي");
   if (!me && !phone) return err("رقم الهاتف غير صحيح، تأكد من الدولة والرقم");
   if (!v.title_id) return err("اختر الوظيفة");
+  const bd = $(".bd:invalid"); if (bd) return err(bd.validationMessage);
   const miss = F.fields.find(f => f.required && !v.extra[f.key]); if (miss) return err("أكمل حقل: " + miss.label);
   const type = cv && CV_TYPES[cv.name.split(".").pop().toLowerCase()];
   if (cv && !type) return err("نوع ملف السيرة الذاتية غير مدعوم"); if (cv && cv.size > MAX_CV) return err("حجم الملف أكبر من 5 ميغا");
