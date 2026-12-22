@@ -10,7 +10,22 @@ async function load() {
   try { F = await api("hr_form", { tok: token || null }); } catch (e) { $("#main").innerHTML = `<div class="card"><div class="empty"><strong>تعذّر التحميل</strong><p>${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">إعادة المحاولة</button></div></div>`; return; }
   if (F.intro) $("#hText").textContent = F.intro;
   if (token && !F.me) { token = ""; toast("الرابط غير صالح، يمكنك التسجيل من جديد"); }
-  form();
+  F.me?.worked ? home() : form();
+}
+// صفحة موظف كودو: التظلم وتعديل البيانات
+function home() {
+  const me = F.me;
+  $("#hTitle").innerHTML = `أهلاً <b>${esc(me.name.split(" ")[0])}</b>`; $("#hText").textContent = "صفحتك الخاصة في كودو.";
+  $("#main").innerHTML = `<div class="card"><form class="pad stack" id="gf"><h2 class="sec">تقديم تظلم<small>يصل إلى إدارة HR مباشرة، ولا يراه مدير الفرع.</small></h2>
+    <label class="f">اكتب التظلم<textarea id="gb" rows="6" maxlength="3000" required placeholder="ماذا حدث؟ ومتى؟"></textarea></label><div class="err" id="ge" role="alert"></div><button class="btn primary big">إرسال إلى HR</button></form></div>
+    ${me.grievances.length ? `<div class="card"><h3>تظلماتي السابقة</h3>${me.grievances.map(g => `<div class="rq"><div class="top2"><span class="sub num">${esc(g.at.slice(0, 10).split("-").reverse().join("/"))}</span><span class="chip ${g.reply ? "good" : "warn"}">${g.reply ? "تم الرد" : "قيد المراجعة"}</span></div><div style="white-space:pre-wrap">${esc(g.body)}</div>${g.reply ? `<div class="cand"><div style="white-space:pre-wrap"><b>رد HR:</b> ${esc(g.reply)}</div></div>` : ""}</div>`).join("")}</div>` : ""}
+    <div class="card"><div class="pad toolbar"><button class="btn" id="ed">تعديل بياناتي</button><button class="btn" id="sh">مشاركة رابط التوظيف</button></div></div>`;
+  $("#ed").onclick = form; $("#sh").onclick = () => share("كودو يستقبل طلبات العمل. سجّل بياناتك من هنا:", baseUrl + "?r=" + me.ref_code);
+  $("#gf").onsubmit = async e => {
+    e.preventDefault(); const b = $("#gf .primary"); b.disabled = true;
+    try { const r = await api("hr_grieve", { tok: token, txt: $("#gb").value }); if (r.error) throw new Error(r.error); F = await api("hr_form", { tok: token }); home(); toast("وصل تظلمك إلى HR"); }
+    catch (x) { $("#ge").textContent = x.message; b.disabled = false; }
+  };
 }
 function form() {
   const me = F.me, d = me ? { name: me.name, title_id: me.title_id, extra: me.extra } : JSON.parse(store.get("hr_draft") || "{}"), ex = d.extra || {};

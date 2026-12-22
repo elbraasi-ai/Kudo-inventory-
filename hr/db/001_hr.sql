@@ -17,7 +17,10 @@ create table hr_fields (           -- حقول البطاقة ونموذج ال�
   required boolean not null default false, active boolean not null default true, sort int not null default 100);
 create table hr_rules (            -- قيم الخصومات يضعها HR فقط
   id serial primary key, name text not null, kind text not null check (kind in ('amount','days')),
-  value numeric not null default 0 check (value >= 0), active boolean not null default true, sort int not null default 100);
+  value numeric not null default 0 check (value >= 0), active boolean not null default true, sort int not null default 100,
+  auto text unique check (auto in ('awol')));  -- awol: يُطبق وحده عند تسجيل «غياب بدون إذن»
+create table hr_doc_types (id serial primary key, name text not null unique, dur int not null default 12 check (dur > 0), unit text not null default 'month' check (unit in ('month','day')),
+  warn_days int not null default 30 check (warn_days between 0 and 365), active boolean not null default true, sort int not null default 100);
 create table hr_settings (
   id int primary key default 1 check (id = 1), whatsapp text not null default '', edit_days int not null default 2 check (edit_days between 0 and 31),
   intro text not null default '',
@@ -29,8 +32,15 @@ create table hr_people (           -- الشخص الواحد = سجل واحد�
   token text not null unique default replace(gen_random_uuid()::text, '-', ''),
   wa_code text not null default lpad((floor(random() * 1000000))::int::text, 6, '0'),
   phone_ok_at timestamptz, phone_ok_by uuid, reviewed_at timestamptz, blocked_reason text, hidden boolean not null default false,
+  former boolean not null default false, -- سبق له العمل في كودو قبل هذه المنظومة
   hr_note text not null default '', source text not null check (source in ('form','branch','hr')), device text,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table hr_docs (             -- تاريخ البداية + المدة = تاريخ الانتهاء
+  person_id uuid not null references hr_people, type_id int not null references hr_doc_types, start_date date not null, dur int not null check (dur between 1 and 3650), unit text not null check (unit in ('month','day')),
+  end_date date not null, primary key (person_id, type_id));
+create table hr_grievances (       -- تظلمات الموظفين: يراها HR والمدير العام فقط
+  id bigserial primary key, person_id uuid not null references hr_people, branch_id uuid references hr_branches, body text not null, at timestamptz not null default now(),
+  reply text, replied_at timestamptz, replied_by uuid);
 create table hr_jobs (
   id uuid primary key default gen_random_uuid(), person_id uuid not null references hr_people, branch_id uuid not null references hr_branches,
   title_id int not null references hr_titles, status text not null default 'pending' check (status in ('pending','active','ended','rejected')),
@@ -41,11 +51,11 @@ create index on hr_jobs(branch_id);
 create table hr_pay (job_id uuid not null references hr_jobs on delete cascade, from_date date not null,
   kind text not null check (kind in ('monthly','daily')), amount numeric not null check (amount > 0), primary key (job_id, from_date));
 create table hr_attendance (job_id uuid not null references hr_jobs, day date not null, branch_id uuid not null references hr_branches,
-  status text not null check (status in ('present','late','absent','leave','off')), t_in time, t_out time, note text not null default '',
+  status text not null check (status in ('present','late','absent','awol','leave','off')), half boolean not null default false, t_in time, t_out time, note text not null default '',
   by uuid, at timestamptz not null default now(), primary key (job_id, day));
 create index on hr_attendance(branch_id, day);
 create table hr_entries (id bigserial primary key, job_id uuid not null references hr_jobs, branch_id uuid not null references hr_branches, day date not null,
-  kind text not null check (kind in ('deduction','bonus','advance')), rule_id int references hr_rules, amount numeric not null check (amount > 0),
+  kind text not null check (kind in ('deduction','bonus','advance')), rule_id int references hr_rules, auto boolean not null default false, amount numeric not null check (amount > 0),
   note text not null default '', carry_ym text, by uuid, at timestamptz not null default now(), void_at timestamptz, void_by uuid);
 create index on hr_entries(job_id, day);
 create table hr_requests (id bigserial primary key, kind text not null check (kind in ('hire','terminate','pay','staff')),
@@ -109,6 +119,8 @@ create function hr_has_cv(p hr_people) returns boolean language sql stable secur
 create function hr_score(p hr_people) returns int language sql stable security definer set search_path = public as $$
   select round(100.0 * (3 + count(*) filter (where coalesce(p.extra->>f.key, '') <> '') + case when hr_has_cv(p) then 2 else 0 end) / (5 + count(*)))::int
   from hr_fields f where f.active and f.on_form $$;
+create function hr_worked(p hr_people) returns boolean language sql stable security definer set search_path = public as $$
+  select p.former or exists (select 1 from hr_jobs where person_id = p.id and status = 'ended') $$;
 create function hr_clean_extra(x jsonb, form boolean) returns jsonb language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_object_agg(f.key, left(btrim(x->>f.key), 500)), '{}') from hr_fields f
   where f.active and (case when form then f.on_form else f.on_card or f.on_form end) and x ? f.key $$;
@@ -136,6 +148,7 @@ begin
     'titles', (select coalesce(jsonb_agg(to_jsonb(t) order by sort, id), '[]') from hr_titles t),
     'fields', (select coalesce(jsonb_agg(to_jsonb(t) order by sort, id), '[]') from hr_fields t),
     'rules', (select coalesce(jsonb_agg(to_jsonb(t) order by sort, id), '[]') from hr_rules t),
+    'docs', (select coalesce(jsonb_agg(to_jsonb(t) order by sort, id), '[]') from hr_doc_types t),
     'settings', (select to_jsonb(t) - 'setup_code' from hr_settings t),
     'all_branches', case when r in ('admin','hr') then (select coalesce(jsonb_agg(to_jsonb(t) order by name), '[]') from hr_branches t) end,
     'members', case when r = 'admin' then (select coalesce(jsonb_agg(to_jsonb(t) order by created_at), '[]') from hr_members t) end);
@@ -148,9 +161,13 @@ begin
     'pending', (select count(*) from hr_requests where status = 'pending' and hr_branch_ok(branch_id)),
     'pool', case when hr_is('admin','hr') then (select count(*) from hr_people p where not hidden and blocked_reason is null and (hr_live_job(p.id)).id is null) end,
     'pool_new', case when hr_is('admin','hr') then (select count(*) from hr_people p where not hidden and source = 'form' and reviewed_at is null and (hr_live_job(p.id)).id is null) end,
+    'grievances', case when hr_is('admin','hr') then (select count(*) from hr_grievances where replied_at is null) end,
+    'docs', case when hr_is('admin','hr','manager') then (select coalesce(jsonb_agg(jsonb_build_object('person_id', p.id, 'name', p.name, 'branch', b.name, 'doc', t.name, 'end', d.end_date, 'left', d.end_date - hr_today()) order by d.end_date), '[]')
+      from hr_docs d join hr_doc_types t on t.id = d.type_id and t.active join hr_people p on p.id = d.person_id join hr_jobs j on j.person_id = p.id and j.status = 'active' join hr_branches b on b.id = j.branch_id
+      where d.end_date <= hr_today() + t.warn_days and hr_branch_ok(j.branch_id)) end,
     'branches', (select coalesce(jsonb_agg(x order by x->>'name'), '[]') from (
       select jsonb_build_object('id', b.id, 'name', b.name, 'staff', count(j.id), 'present', count(*) filter (where a.status = 'present'), 'late', count(*) filter (where a.status = 'late'),
-        'absent', count(*) filter (where a.status = 'absent'), 'away', count(*) filter (where a.status in ('leave','off')), 'missing', count(j.id) filter (where a.status is null)) x
+        'absent', count(*) filter (where a.status in ('absent','awol')), 'away', count(*) filter (where a.status in ('leave','off')), 'missing', count(j.id) filter (where a.status is null)) x
       from hr_branches b left join hr_jobs j on j.branch_id = b.id and j.status = 'active' and j.start_date <= hr_today() left join hr_attendance a on a.job_id = j.id and a.day = hr_today()
       where b.active and hr_branch_ok(b.id) group by b.id) s));
 end $$;
@@ -177,7 +194,8 @@ begin
   perform hr_need(hr_can_person(pid));
   select * into p from hr_people where id = pid;
   return jsonb_build_object('id', p.id, 'name', p.name, 'phone', p.phone, 'title_id', p.title_id, 'extra', p.extra, 'score', hr_score(p), 'phone_ok', p.phone_ok_at is not null,
-    'cv', case when hr_has_cv(p) then p.cv_key end, 'cv_name', p.cv_name, 'ref_code', p.ref_code, 'refs', (select count(*) from hr_people where ref_by = p.id), 'created_at', p.created_at)
+    'cv', case when hr_has_cv(p) then p.cv_key end, 'cv_name', p.cv_name, 'ref_code', p.ref_code, 'refs', (select count(*) from hr_people where ref_by = p.id), 'created_at', p.created_at, 'former', hr_worked(p),
+    'docs', (select coalesce(jsonb_object_agg(type_id, to_jsonb(d) - 'person_id'), '{}') from hr_docs d where person_id = p.id))
     || case when h then jsonb_build_object('token', p.token, 'wa_code', p.wa_code, 'blocked', p.blocked_reason, 'hidden', p.hidden, 'hr_note', p.hr_note, 'reviewed', p.reviewed_at is not null, 'source', p.source,
       'ref_name', (select name from hr_people where id = p.ref_by)) else '{}' end
     || jsonb_build_object('jobs', (select coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'branch', b.name, 'branch_id', j.branch_id, 'title_id', j.title_id, 'status', j.status, 'start', j.start_date, 'end', j.end_date, 'reason', j.end_reason,
@@ -186,12 +204,21 @@ begin
 end $$;
 
 create function hr_save_person(pid uuid, p jsonb) returns void language plpgsql security definer set search_path = public as $$
-declare o hr_people; j hr_jobs; h boolean := hr_is('admin','hr');
+declare o hr_people; j hr_jobs; h boolean := hr_is('admin','hr'); d jsonb;
 begin
   j := hr_live_job(pid);
   perform hr_need(h or (j.id is not null and hr_role() is not null and hr_branch_ok(j.branch_id)));
   select * into o from hr_people where id = pid for update;
   update hr_people set extra = extra || hr_clean_extra(p->'extra', false), updated_at = now() where id = pid;
+  for d in select * from jsonb_array_elements(coalesce(p->'docs', '[]')) loop
+    if coalesce(d->>'start', '') = '' then delete from hr_docs where person_id = pid and type_id = (d->>'type_id')::int;
+    else
+      if coalesce((d->>'dur')::int, 0) not between 1 and 3650 then raise exception 'اكتب مدة الوثيقة'; end if;
+      insert into hr_docs values (pid, (d->>'type_id')::int, (d->>'start')::date, (d->>'dur')::int, d->>'unit',
+        ((d->>'start')::date + case d->>'unit' when 'day' then make_interval(days => (d->>'dur')::int) else make_interval(months => (d->>'dur')::int) end)::date)
+      on conflict (person_id, type_id) do update set start_date = excluded.start_date, dur = excluded.dur, unit = excluded.unit, end_date = excluded.end_date;
+    end if;
+  end loop;
   if h then
     if exists (select 1 from hr_people where phone = hr_phone(p->>'phone') and id <> pid) then raise exception 'رقم الهاتف مسجل لشخص آخر'; end if;
     update hr_people set name = hr_name(p->>'name'), phone = hr_phone(p->>'phone'), title_id = (p->>'title_id')::int, hr_note = coalesce(p->>'hr_note', ''),
@@ -213,6 +240,8 @@ begin
   elsif act = 'unblock' then update hr_people set blocked_reason = null where id = pid;
   elsif act = 'hide' then update hr_people set hidden = true where id = pid;
   elsif act = 'unhide' then update hr_people set hidden = false where id = pid;
+  elsif act = 'former' then update hr_people set former = true where id = pid;
+  elsif act = 'not_former' then update hr_people set former = false where id = pid;
   elsif act = 'new_link' then update hr_people set token = replace(gen_random_uuid()::text, '-', '') where id = pid;
   else raise exception 'عملية غير معروفة'; end if;
   perform hr_add_log('flag:' || act, jsonb_build_object('person', pid, 'val', val));
@@ -228,7 +257,7 @@ begin
         device is not null and count(*) over (partition by device) > 2 dup_dev from hr_people p)
     select coalesce(jsonb_agg(x order by (x->>'phone_ok')::boolean desc, (x->>'score')::int desc, x->>'created_at' desc), '[]') from (
       select jsonb_build_object('id', d.id, 'name', d.name, 'phone', d.phone, 'title_id', d.title_id, 'extra', d.extra, 'phone_ok', d.phone_ok_at is not null, 'wa_code', d.wa_code,
-        'reviewed', d.reviewed_at is not null, 'blocked', d.blocked_reason, 'dup_name', dup_name, 'dup_nid', dup_nid, 'dup_dev', dup_dev, 'created_at', d.created_at, 'source', d.source,
+        'reviewed', d.reviewed_at is not null, 'blocked', d.blocked_reason, 'dup_name', dup_name, 'dup_nid', dup_nid, 'dup_dev', dup_dev, 'created_at', d.created_at, 'source', d.source, 'former', hr_worked(q),
         'cv', hr_has_cv(q), 'score', hr_score(q), 'refs', (select count(*) from hr_people z where z.ref_by = d.id and z.phone_ok_at is not null),
         'last', (select jsonb_build_object('branch', b.name, 'end', j.end_date, 'reason', j.end_reason, 'title_id', j.title_id) from hr_jobs j join hr_branches b on b.id = j.branch_id where j.person_id = d.id and j.status = 'ended' order by j.end_date desc limit 1)) x
       from d join hr_people q on q.id = d.id
@@ -372,24 +401,31 @@ begin
   perform hr_need(hr_role() is not null and hr_branch_ok(b));
   return jsonb_build_object('locked', exists (select 1 from hr_months where branch_id = b and ym = to_char(d, 'YYYY-MM')),
     'can', hr_is('admin','hr') or (hr_is('manager') and d >= hr_today() - (select edit_days from hr_settings)),
-    'rows', (select coalesce(jsonb_agg(jsonb_build_object('job_id', j.id, 'name', p.name, 'title_id', j.title_id, 'status', a.status, 't_in', to_char(a.t_in, 'HH24:MI'), 't_out', to_char(a.t_out, 'HH24:MI'), 'note', a.note,
-        'entries', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', r.name, 'amount', e.amount, 'note', e.note) order by e.id), '[]') from hr_entries e left join hr_rules r on r.id = e.rule_id where e.job_id = j.id and e.day = d and e.kind = 'deduction' and e.void_at is null)) order by p.name), '[]')
+    'rows', (select coalesce(jsonb_agg(jsonb_build_object('job_id', j.id, 'name', p.name, 'title_id', j.title_id, 'status', a.status, 'half', coalesce(a.half, false), 't_in', to_char(a.t_in, 'HH24:MI'), 't_out', to_char(a.t_out, 'HH24:MI'), 'note', a.note,
+        'entries', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', r.name, 'amount', e.amount, 'note', e.note, 'auto', e.auto) order by e.id), '[]') from hr_entries e left join hr_rules r on r.id = e.rule_id where e.job_id = j.id and e.day = d and e.kind = 'deduction' and e.void_at is null)) order by p.name), '[]')
       from hr_jobs j join hr_people p on p.id = j.person_id left join hr_attendance a on a.job_id = j.id and a.day = d
       where j.branch_id = b and j.status in ('active','ended') and j.start_date <= d and (j.end_date is null or j.end_date >= d)));
 end $$;
 create function hr_set_day(b uuid, d date, items jsonb) returns void language plpgsql security definer set search_path = public as $$
-declare it jsonb; s text;
+declare it jsonb; s text; j uuid; r hr_rules; v numeric;
 begin
   perform hr_need(hr_is('manager','hr','admin') and hr_branch_ok(b));
   perform hr_need_window(d); perform hr_need_open(b, d);
   for it in select * from jsonb_array_elements(items) loop
     if not exists (select 1 from hr_jobs where id = (it->>'job_id')::uuid and branch_id = b and status in ('active','ended') and start_date <= d and (end_date is null or end_date >= d)) then raise exception 'الموظف ليس في هذا الفرع في هذا اليوم'; end if;
-    s := nullif(it->>'status', '');
+    s := nullif(it->>'status', ''); j := (it->>'job_id')::uuid;
     if s is null then delete from hr_attendance where job_id = (it->>'job_id')::uuid and day = d;
     else
-      insert into hr_attendance(job_id, day, branch_id, status, t_in, t_out, note, by) values ((it->>'job_id')::uuid, d, b, s,
+      insert into hr_attendance(job_id, day, branch_id, status, half, t_in, t_out, note, by) values (j, d, b, s, s in ('present','late') and coalesce((it->>'half')::boolean, false),
         case when s in ('present','late') then nullif(it->>'t_in', '')::time end, case when s in ('present','late') then nullif(it->>'t_out', '')::time end, left(coalesce(it->>'note', ''), 300), auth.uid())
-      on conflict (job_id, day) do update set status = excluded.status, t_in = excluded.t_in, t_out = excluded.t_out, note = excluded.note, by = excluded.by, at = now();
+      on conflict (job_id, day) do update set status = excluded.status, half = excluded.half, t_in = excluded.t_in, t_out = excluded.t_out, note = excluded.note, by = excluded.by, at = now();
+    end if;
+    -- عقوبة «غياب بدون إذن» تُضاف وتُلغى تلقائياً مع الحالة، وقيمتها من لائحة HR
+    if s is distinct from 'awol' then update hr_entries set void_at = now(), void_by = auth.uid() where job_id = j and day = d and auto and void_at is null;
+    elsif not exists (select 1 from hr_entries where job_id = j and day = d and auto and void_at is null) then
+      select * into r from hr_rules where auto = 'awol' and active and value > 0;
+      v := round(case r.kind when 'amount' then r.value else r.value * hr_day_value(j, d) end, 2);
+      if v > 0 then insert into hr_entries(job_id, branch_id, day, kind, rule_id, auto, amount, by) values (j, b, d, 'deduction', r.id, true, v, auth.uid()); end if;
     end if;
   end loop;
   perform hr_add_log('attendance', jsonb_build_object('branch', b, 'day', d, 'items', items));
@@ -400,12 +436,12 @@ create function hr_add_entry(j uuid, d date, k text, rule int default null, amt 
 declare jb hr_jobs; r hr_rules; v numeric;
 begin
   select * into jb from hr_jobs where id = j;
-  perform hr_need(hr_branch_ok(jb.branch_id) and case k when 'deduction' then hr_is('manager','hr','admin') when 'advance' then hr_is('accountant','finance','admin') when 'bonus' then hr_is('hr','admin') else false end);
+  perform hr_need(hr_branch_ok(jb.branch_id) and case k when 'deduction' then hr_is('manager','hr','admin') when 'advance' then hr_is('accountant','finance','admin') when 'bonus' then hr_is('accountant','finance','admin') else false end);
   if jb.status not in ('active','ended') or d < jb.start_date or d > hr_today() or (k = 'deduction' and d > jb.end_date) then raise exception 'التاريخ خارج فترة عمل الموظف'; end if;
   perform hr_need_open(jb.branch_id, d);
   if k = 'deduction' then
     perform hr_need_window(d);
-    select * into r from hr_rules where id = rule and active and value > 0;
+    select * into r from hr_rules where id = rule and active and value > 0 and auto is null;
     if r.id is null then raise exception 'اختر بند خصم من لائحة HR'; end if;
     v := case r.kind when 'amount' then r.value else r.value * hr_day_value(j, d) end;
   else v := amt; end if;
@@ -419,7 +455,8 @@ create function hr_void_entry(eid bigint) returns void language plpgsql security
 declare e hr_entries;
 begin
   select * into e from hr_entries where id = eid and void_at is null for update;
-  perform hr_need(hr_branch_ok(e.branch_id) and case e.kind when 'deduction' then hr_is('manager','hr','admin') when 'advance' then hr_is('accountant','finance','admin') else hr_is('hr','admin') end);
+  perform hr_need(hr_branch_ok(e.branch_id) and case e.kind when 'deduction' then hr_is('manager','hr','admin') else hr_is('accountant','finance','admin') end);
+  if e.auto then raise exception 'هذا الخصم تلقائي، غيّر حالة الغياب ليُلغى'; end if;
   if e.carry_ym is not null then raise exception 'هذا مبلغ مرحّل من شهر سابق ولا يُلغى يدوياً'; end if;
   if e.kind = 'deduction' then perform hr_need_window(e.day); end if;
   perform hr_need_open(e.branch_id, e.day);
@@ -428,23 +465,23 @@ begin
 end $$;
 
 -- ===== المرتبات =====
--- الشهري: المرتب ÷ أيام الشهر × أيام العمل، وينقص يوم عن كل غياب. اليومي: القيمة × أيام الحضور (حاضر أو متأخر).
+-- الشهري: المرتب ÷ أيام الشهر × أيام العمل، وينقص يوم عن كل غياب ونصف يوم عن نصف الدوام. اليومي: القيمة × أيام الحضور، ونصف الدوام بنصف القيمة.
 create function hr_calc(b uuid, m text) returns table (job_id uuid, data jsonb, net numeric) language sql stable security definer set search_path = public as $$
   with r as (select (m || '-01')::date s, ((m || '-01')::date + interval '1 month - 1 day')::date e0),
   js as (select j.*, greatest(j.start_date, r.s) a, least(coalesce(j.end_date, r.e0), r.e0, hr_today()) z, r.s, r.e0 from hr_jobs j, r
     where j.branch_id = b and j.status in ('active','ended') and ((j.start_date <= r.e0 and coalesce(j.end_date, r.e0) >= r.s)
       or exists (select 1 from hr_entries e where e.job_id = j.id and e.void_at is null and e.day between r.s and r.e0))),
-  dd as (select js.id, g::date d, a.status st, y.kind, y.amount, extract(day from js.e0) dim from js cross join lateral generate_series(js.a, js.z, interval '1 day') g
+  dd as (select js.id, g::date d, a.status st, case when a.half then 0.5 else 1 end fr, y.kind, y.amount, extract(day from js.e0) dim from js cross join lateral generate_series(js.a, js.z, interval '1 day') g
     left join hr_attendance a on a.job_id = js.id and a.day = g::date
     left join lateral (select kind, amount from hr_pay where hr_pay.job_id = js.id and from_date <= g::date order by from_date desc limit 1) y on true),
-  w as (select id, round(sum(case when kind = 'daily' then case when st in ('present','late') then amount else 0 end when st = 'absent' then 0 else amount / dim end), 2) earned,
-      count(*) filter (where st in ('present','late')) worked, count(*) filter (where st = 'late') late, count(*) filter (where st = 'absent') absent,
+  w as (select id, round(sum(case when kind = 'daily' then case when st in ('present','late') then amount * fr else 0 end when st in ('absent','awol') then 0 else amount / dim * fr end), 2) earned,
+      coalesce(sum(fr) filter (where st in ('present','late')), 0) worked, count(*) filter (where fr < 1) half, count(*) filter (where st = 'awol') awol, count(*) filter (where st = 'late') late, count(*) filter (where st in ('absent','awol')) absent,
       count(*) filter (where st in ('leave','off')) away, count(*) filter (where st is null) missing from dd group by id),
   en as (select e.job_id id, sum(e.amount) filter (where e.kind = 'deduction') ded, sum(e.amount) filter (where e.kind = 'bonus') bon, sum(e.amount) filter (where e.kind = 'advance') adv,
       jsonb_agg(jsonb_build_object('id', e.id, 'day', e.day, 'kind', e.kind, 'amount', e.amount, 'note', e.note, 'rule', ru.name, 'carry', e.carry_ym) order by e.day, e.id) items
     from hr_entries e join js on js.id = e.job_id left join hr_rules ru on ru.id = e.rule_id where e.void_at is null and e.day between js.s and js.e0 group by e.job_id)
   select js.id, jsonb_build_object('name', p.name, 'title', t.name, 'phone', p.phone, 'person_id', p.id, 'kind', pay.kind, 'rate', pay.amount, 'start', js.start_date, 'end', js.end_date, 'earned', coalesce(w.earned, 0),
-      'worked', coalesce(w.worked, 0), 'late', coalesce(w.late, 0), 'absent', coalesce(w.absent, 0), 'away', coalesce(w.away, 0), 'missing', coalesce(w.missing, 0),
+      'worked', coalesce(w.worked, 0), 'half', coalesce(w.half, 0), 'awol', coalesce(w.awol, 0), 'late', coalesce(w.late, 0), 'absent', coalesce(w.absent, 0), 'away', coalesce(w.away, 0), 'missing', coalesce(w.missing, 0),
       'deductions', coalesce(en.ded, 0), 'bonus', coalesce(en.bon, 0), 'advances', coalesce(en.adv, 0), 'entries', coalesce(en.items, '[]')),
     coalesce(w.earned, 0) + coalesce(en.bon, 0) - coalesce(en.ded, 0) - coalesce(en.adv, 0)
   from js join hr_people p on p.id = js.person_id join hr_titles t on t.id = js.title_id left join w on w.id = js.id left join en on en.id = js.id
@@ -492,18 +529,50 @@ begin
   perform hr_add_log('pay_slip', jsonb_build_object('slip', sid, 'paid', paid));
 end $$;
 
+-- ===== التظلمات =====
+create function hr_grievances_list() returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  perform hr_need(hr_is('admin','hr'));
+  return (select coalesce(jsonb_agg(x), '[]') from (select g.id, g.person_id, p.name, p.phone, b.name branch, g.body, g.at, g.reply, g.replied_at, hr_user_name(g.replied_by) replied_by
+    from hr_grievances g join hr_people p on p.id = g.person_id left join hr_branches b on b.id = g.branch_id order by g.replied_at is not null, g.id desc limit 300) x);
+end $$;
+create function hr_grievance_reply(gid bigint, txt text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform hr_need(hr_is('admin','hr'));
+  if btrim(coalesce(txt, '')) = '' then raise exception 'اكتب الرد'; end if;
+  update hr_grievances set reply = left(btrim(txt), 2000), replied_at = now(), replied_by = auth.uid() where id = gid;
+  if not found then raise exception 'التظلم غير موجود'; end if;
+  perform hr_add_log('grievance_reply', jsonb_build_object('id', gid));
+end $$;
+-- يرسله الموظف من صفحته الخاصة (رابطه السري)
+create function hr_grieve(tok text, txt text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare p hr_people; j hr_jobs;
+begin
+  if length(coalesce(tok, '')) = 32 then select * into p from hr_people where token = tok for update; end if;
+  if p.id is null then return jsonb_build_object('error', 'الرابط غير صالح، اطلب رابطاً جديداً من HR'); end if;
+  select * into j from hr_jobs where person_id = p.id and status in ('active','ended') order by start_date desc, created_at desc limit 1;
+  if j.id is null then return jsonb_build_object('error', 'التظلم متاح لموظفي كودو فقط'); end if;
+  if length(btrim(coalesce(txt, ''))) < 10 then return jsonb_build_object('error', 'اكتب التظلم بوضوح'); end if;
+  if (select count(*) from hr_grievances where person_id = p.id and at > now() - interval '1 day') >= 5 then return jsonb_build_object('error', 'أرسلت عدة تظلمات اليوم، انتظر رد HR'); end if;
+  insert into hr_grievances(person_id, branch_id, body) values (p.id, j.branch_id, left(btrim(txt), 3000));
+  return jsonb_build_object('ok', true);
+end $$;
+
 -- ===== الإعدادات =====
 create function hr_config(what text, r jsonb) returns void language plpgsql security definer set search_path = public as $$
 declare i int := (r->>'id')::int;
 begin
   perform hr_need(hr_is('admin','hr'));
-  if what in ('title','rule','field','branch') and btrim(coalesce(r->>'name', r->>'label', '')) = '' then raise exception 'اكتب الاسم'; end if;
+  if what in ('title','rule','field','branch','doc') and btrim(coalesce(r->>'name', r->>'label', '')) = '' then raise exception 'اكتب الاسم'; end if;
   if what = 'title' then
     if i is null then insert into hr_titles(name) values (btrim(r->>'name'));
     else update hr_titles set name = btrim(r->>'name'), active = (r->>'active')::boolean where id = i; end if;
   elsif what = 'branch' then
     if r->>'branch_id' is null then insert into hr_branches(name) values (btrim(r->>'name'));
     else update hr_branches set name = btrim(r->>'name'), active = (r->>'active')::boolean where id = (r->>'branch_id')::uuid; end if;
+  elsif what = 'doc' then
+    if i is null then insert into hr_doc_types(name, dur, unit, warn_days) values (btrim(r->>'name'), (r->>'dur')::int, r->>'unit', (r->>'warn_days')::int);
+    else update hr_doc_types set name = btrim(r->>'name'), dur = (r->>'dur')::int, unit = r->>'unit', warn_days = (r->>'warn_days')::int, active = (r->>'active')::boolean where id = i; end if;
   elsif what = 'rule' then
     if i is null then insert into hr_rules(name, kind, value) values (btrim(r->>'name'), r->>'kind', (r->>'value')::numeric);
     else update hr_rules set name = btrim(r->>'name'), kind = r->>'kind', value = (r->>'value')::numeric, active = (r->>'active')::boolean where id = i; end if;
@@ -529,7 +598,9 @@ begin
     'fields', (select coalesce(jsonb_agg(jsonb_build_object('key', key, 'label', label, 'type', type, 'options', options, 'required', required) order by sort, id), '[]') from hr_fields where active and on_form),
     'whatsapp', (select whatsapp from hr_settings), 'intro', (select intro from hr_settings),
     'me', case when p.id is not null then jsonb_build_object('name', p.name, 'phone_end', right(p.phone, 3), 'title_id', p.title_id, 'cv_name', case when hr_has_cv(p) then p.cv_name end,
-      'extra', hr_clean_extra(p.extra, true), 'ref_code', p.ref_code, 'wa_code', p.wa_code, 'phone_ok', p.phone_ok_at is not null, 'score', hr_score(p), 'employed', (hr_live_job(p.id)).id is not null) end);
+      'extra', hr_clean_extra(p.extra, true), 'ref_code', p.ref_code, 'wa_code', p.wa_code, 'phone_ok', p.phone_ok_at is not null, 'score', hr_score(p), 'employed', (hr_live_job(p.id)).id is not null,
+      'worked', exists (select 1 from hr_jobs where person_id = p.id and status in ('active','ended')),
+      'grievances', (select coalesce(jsonb_agg(jsonb_build_object('body', body, 'at', at, 'reply', reply) order by id desc), '[]') from hr_grievances where person_id = p.id)) end);
 end $$;
 
 create function hr_apply(p jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
@@ -587,9 +658,9 @@ create policy hr_cv_read on storage.objects for select to authenticated using (b
 do $$ declare f record; begin
   for f in select oid::regprocedure sig, proname from pg_proc where pronamespace = 'public'::regnamespace and proname like 'hr\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
-    if f.proname in ('hr_form','hr_apply','hr_cv_upload_ok') then execute format('grant execute on function %s to anon, authenticated', f.sig);
+    if f.proname in ('hr_form','hr_apply','hr_grieve','hr_cv_upload_ok') then execute format('grant execute on function %s to anon, authenticated', f.sig);
     elsif f.proname in ('hr_boot','hr_home','hr_roster','hr_person','hr_save_person','hr_flag','hr_pool','hr_refs','hr_request','hr_decide','hr_cancel','hr_requests_list','hr_propose','hr_answer','hr_day','hr_set_day',
-      'hr_add_entry','hr_void_entry','hr_payroll','hr_close_month','hr_reopen_month','hr_pay_slip','hr_config','hr_cv_read_ok') then execute format('grant execute on function %s to authenticated', f.sig); end if;
+      'hr_add_entry','hr_void_entry','hr_payroll','hr_close_month','hr_reopen_month','hr_pay_slip','hr_config','hr_grievances_list','hr_grievance_reply','hr_cv_read_ok') then execute format('grant execute on function %s to authenticated', f.sig); end if;
   end loop; end $$;
 
 -- ===== بيانات البداية (كلها قابلة للتعديل من الإعدادات) =====
@@ -600,7 +671,9 @@ insert into hr_fields(key, label, type, options, on_card, on_form, sort) values
   ('birth','تاريخ الميلاد','date','{}',true,true,1), ('gender','الجنس','select','{ذكر,أنثى}',true,true,2), ('nation','الجنسية','text','{}',true,true,3), ('city','المدينة والمنطقة','text','{}',true,true,4),
   ('exp','سنوات الخبرة','select','{بدون خبرة,أقل من سنة,1-3 سنوات,أكثر من 3 سنوات}',true,true,5), ('last_work','آخر مكان عمل','text','{}',true,true,6),
   ('avail','متى تقدر تبدأ؟','select','{فوراً,خلال أسبوع,خلال شهر}',false,true,7), ('shift','الفترة المناسبة','select','{صباحي,مسائي,أي فترة}',true,true,8),
-  ('nid','الرقم الوطني / جواز السفر','text','{}',true,false,20), ('health','انتهاء الشهادة الصحية','date','{}',true,false,21), ('residence','انتهاء الإقامة (لغير الليبيين)','date','{}',true,false,22),
+  ('nid','الرقم الوطني / جواز السفر','text','{}',true,false,20),
   ('emergency','هاتف قريب للطوارئ','text','{}',true,false,23);
 -- البنود موقوفة وقيمتها صفر حتى يضع HR القيم ويفعّلها
-insert into hr_rules(name, kind, value, active, sort) values ('تأخير أقل من 30 دقيقة','amount',0,false,1),('تأخير أكثر من 30 دقيقة','amount',0,false,2),('غياب بدون إذن','days',0,false,3),('انصراف مبكر','amount',0,false,4),('مخالفة الزي أو النظافة','amount',0,false,5);
+insert into hr_doc_types(name, dur, unit, sort) values ('الشهادة الصحية',12,'month',1),('بطاقة الحصر',12,'month',2),('الإقامة',12,'month',3);
+insert into hr_rules(name, kind, value, active, sort) values ('تأخير أقل من 30 دقيقة','amount',0,false,1),('تأخير أكثر من 30 دقيقة','amount',0,false,2),('انصراف مبكر','amount',0,false,4),('مخالفة الزي أو النظافة','amount',0,false,5);
+insert into hr_rules(name, kind, value, active, sort, auto) values ('غياب بدون إذن','days',0,false,3,'awol');
