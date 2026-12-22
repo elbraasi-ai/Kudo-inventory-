@@ -1,5 +1,5 @@
 .phone{display:grid;grid-template-columns:minmax(120px,42%) 1fr;gap:8px}
-.phone select{font-size:15px;padding:8px 6px}
+.phone select{font-size:16px;padding:8px 6px}
 .phone input{text-align:left}
 form.stack,.stack{display:flex;flex-direction:column;gap:14px}
 .att{width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:500 17px var(--f-body);text-align:start;padding:12px 16px;display:flex;justify-content:space-between;gap:10px;align-items:center;cursor:pointer}
@@ -18,7 +18,7 @@ form.stack,.stack{display:flex;flex-direction:column;gap:14px}
 .mini{display:inline-flex;align-items:center;gap:8px;min-width:90px}.mini .bar{width:52px;height:8px}
 .kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}.kv div{border-bottom:1px dashed var(--line);padding-bottom:4px}.kv div>span:first-child{display:block;font-size:14px;color:var(--muted)}
 .link{background:none;border:0;padding:0;font:700 1em var(--f-body);color:var(--accent);cursor:pointer;text-align:start}
-.chk{display:flex;gap:10px;align-items:center;font-weight:700}
+.chk input{flex:none}.chk{display:flex;gap:10px;align-items:center;font-weight:700}
 .dot-n{background:var(--mus);color:#1d1714;border-radius:99px;font-size:13px;padding:0 8px;margin-inline-start:6px}
 .confirm-btn{background:var(--bad)!important;color:#fff!important}
 @media(max-width:760px){.doc{grid-template-columns:minmax(0,1fr) 60px 80px}.doc>span{grid-column:1/-1}.hide-s{display:none}.panel-foot .btn{padding:6px 10px}.kv{grid-template-columns:1fr}}
@@ -34,4 +34,42 @@ form.stack,.stack{display:flex;flex-direction:column;gap:14px}
 .big{width:100%;min-height:56px;font-size:20px}
 .hp{position:absolute;left:-9999px;height:0;overflow:hidden}
 a.btn{text-decoration:none}
-.ctx select[data-f="w"]{min-width:min(290px,72vw)}
+
+/* أقسام تُطوى */
+.fold{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+main>.fold{margin-bottom:12px}
+.fold>summary{display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 16px;font-size:18px;font-weight:800;background:var(--sunk);cursor:pointer;list-style:none}
+.fold>summary::-webkit-details-marker{display:none}.fold>summary>span:first-child{flex:1}
+.fold>summary::after{content:"";width:10px;height:10px;border:solid var(--muted);border-width:0 3px 3px 0;transform:rotate(45deg);margin-top:-5px;flex:none;transition:transform .15s}
+.fold[open]>summary::after{transform:rotate(-135deg);margin-top:5px}
+.fold .tbl-wrap{border:0;border-radius:0}.fold-add{padding:12px 14px}.fold-add .btn{width:100%}
+.panel .fold{flex:none}.panel .fold-b{padding:14px}
+body:has(.panel),body:has(.sheet){overflow:hidden}.panel-body,.sheet{overscroll-behavior:contain}
+input[type=date],input[type=month],input[type=time]{-webkit-appearance:none;appearance:none}
+input::-webkit-date-and-time-value{text-align:start;margin:0}
+.seg{display:flex;width:100%}.seg button{flex:1}
+@media(min-width:761px){.seg{display:inline-flex;width:auto}.seg button{flex:none}.fold-add .btn{width:auto}}
+/* الهاتف: كل صف في الجدول يصبح بطاقة، بدون سحب جانبي */
+@media screen and (max-width:760px){
+.ctx:has(.w) label,.ctx label:last-child:nth-child(odd),.tile:last-child:nth-child(odd){grid-column:1/-1}
+.who button{min-height:42px;padding:4px 14px}
+.tile .link,.alert-row .link,.cand .link,.rq .link{min-height:42px;display:inline-flex;align-items:center}
+.bcard{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px;padding:12px 14px}.bcard .t{grid-column:1/-1}.bcard .t b{font-size:18px}
+.bcard .r{flex-direction:column-reverse;justify-content:flex-end;align-items:center;text-align:center;border:0;padding:0;font-size:13px;line-height:1.35}.bcard .r span:last-child{font-size:20px}
+.cards{border:0;background:none;overflow:visible}
+.cards table,.cards tbody,.cards tfoot{display:block}.cards thead{display:none}
+.cards tr{display:flex;flex-wrap:wrap;gap:2px 16px;padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px}
+.cards td,.cards tbody tr:nth-child(even) td,.cards tbody tr:hover td,.cards tfoot td{display:block;border:0;padding:0;background:none;text-align:start}
+.cards td:first-child,.cards td.m,.cards td[colspan]{flex:1 0 100%}.cards td:empty{display:none}.cards tr td.hide-s{display:none!important}
+.cards td:first-child .link{font-size:18px;min-height:42px}
+.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-weight:500;font-size:14px}
+.cards td.m .btn{width:100%;margin-top:6px}
+.fold .cards tr{border-width:0 0 1px;border-radius:0;margin:0}
+.edit tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center}.edit td{grid-column:1}.edit td:first-child{font-weight:700}.edit td:last-child{grid-column:2;grid-row:1/span 4}
+.pay tr{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.pay td:first-child,.pay td.m,.pay td[colspan]{grid-column:1/-1}
+.pay td[data-l]::before{content:attr(data-l);display:block;font-size:13px;line-height:1.4}.pay td .sub{font-size:13px}
+.pay tr td.net{order:1;grid-column:1/-1;display:flex!important;justify-content:space-between;align-items:center;background:var(--good-soft)!important;border-radius:10px;padding:6px 12px!important;font-size:20px}.pay td.net::before{font-size:16px!important;font-weight:700!important;color:var(--fg)!important}.pay td.m{order:2}
+.pay tfoot tr{border:2px solid var(--fg)}
+.panel-body{padding:16px 14px}.panel-body>.toolbar .btn,.fold-b>.toolbar .btn{flex:1 1 45%}
+.kv div{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.kv div>span:first-child{flex:none}
+}
